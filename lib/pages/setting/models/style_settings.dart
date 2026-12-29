@@ -125,6 +125,15 @@ List<SettingsModel> get styleSettings => [
     getSubtitle: () => '当前：${Pref.pageTransition.name}',
     onTap: _showTransitionDialog,
   ),
+  if (Platform.isAndroid)
+    const SwitchModel(
+      title: '首页一镜到底动画（实验）',
+      subtitle: '仅首页推荐普通视频；启用后请重启应用',
+      leading: Icon(Icons.motion_photos_on_outlined),
+      setKey: SettingBoxKey.enableHeroCoverAnimation,
+      defaultVal: false,
+      needReboot: true,
+    ),
   const SwitchModel(
     title: '优化平板导航栏',
     leading: Icon(Icons.auto_fix_high),

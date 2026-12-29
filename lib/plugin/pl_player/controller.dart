@@ -5,6 +5,8 @@ import 'dart:math' show max, min;
 import 'dart:ui' as ui;
 
 import 'package:PiliPlus/common/assets.dart';
+import 'package:PiliPlus/common/widgets/video_card/video_card_transition.dart'
+    show skipVideoPageTransitionOnBulkExit;
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -1666,6 +1668,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _isCloseAll = true;
     if (PlatformUtils.isDesktop) exitDesktopFullScreen();
     dispose();
+    skipVideoPageTransitionOnBulkExit();
     Get.until((route) => route.isFirst);
   }
 

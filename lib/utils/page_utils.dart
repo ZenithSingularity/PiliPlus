@@ -1,6 +1,7 @@
 import 'package:PiliPlus/common/widgets/image_viewer/gallery_viewer.dart';
 import 'package:PiliPlus/common/widgets/image_viewer/hero_dialog_route.dart';
 import 'package:PiliPlus/common/widgets/modal_bottom_sheet_layout.dart';
+import 'package:PiliPlus/common/widgets/video_card/video_card_transition.dart';
 import 'package:PiliPlus/grpc/im.dart';
 import 'package:PiliPlus/http/dynamics.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -524,7 +525,10 @@ abstract final class PageUtils {
     required Dimension? dimension,
     int? rootRpId,
     int? secondRpId,
+    String? heroTag,
   }) {
+    final useHero =
+        !off && heroTag != null && hasPendingVideoCardTransition(heroTag);
     final arguments = {
       'aid': aid ?? IdUtils.bv2av(bvid!),
       'bvid': bvid ?? IdUtils.av2bv(aid!),
@@ -537,11 +541,17 @@ abstract final class PageUtils {
       'progress': ?progress,
       'videoType': videoType,
       'dimension': ?dimension,
-      'heroTag': Utils.makeHeroTag(cid),
+      'heroTag': useHero ? heroTag : Utils.makeHeroTag(cid),
       rootRpIdKey: ?rootRpId,
       secondRpIdKey: ?secondRpId,
       ...?extraArguments,
     };
+    if (useHero) {
+      final pushed = pushVideoPageTransition(arguments: arguments);
+      if (pushed != null) return pushed;
+      clearPendingVideoCardTransition(heroTag);
+      arguments['heroTag'] = Utils.makeHeroTag(cid);
+    }
     return PageUtils.toDupNamed('/videoV', arguments: arguments, off: off);
   }
 

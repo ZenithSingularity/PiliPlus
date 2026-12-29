@@ -7,6 +7,8 @@ import 'package:PiliPlus/common/widgets/modal_bottom_sheet_layout.dart';
 import 'package:PiliPlus/common/widgets/pair.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/segment_progress_bar.dart';
 import 'package:PiliPlus/common/widgets/scaffold/mini_scaffold.dart';
+import 'package:PiliPlus/common/widgets/video_card/video_card_transition.dart'
+    show isVideoPageTransitionActive, waitForVideoPageEntry;
 import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pbenum.dart'
     show PlaylistSource;
 import 'package:PiliPlus/grpc/dm.dart';
@@ -770,6 +772,7 @@ class VideoDetailController extends GetxController
   }
 
   bool isQuerying = false;
+  bool _awaitingPageEntry = false;
 
   final languages = Rxn<List<LanguageItem>>();
   final currLang = Rxn<String>();
@@ -817,8 +820,17 @@ class VideoDetailController extends GetxController
     if (isFileSource) {
       return initPlayerIfNeeded(autoFullScreenFlag);
     }
-    if (isQuerying) {
+    if (isQuerying || _awaitingPageEntry) {
       return;
+    }
+    if (isVideoPageTransitionActive(heroTag)) {
+      _awaitingPageEntry = true;
+      try {
+        if (!await waitForVideoPageEntry(heroTag) || isClosed) return;
+      } finally {
+        _awaitingPageEntry = false;
+      }
+      if (isQuerying) return;
     }
     isQuerying = true;
     try {

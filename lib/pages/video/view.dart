@@ -16,6 +16,7 @@ import 'package:PiliPlus/common/widgets/scroll_physics.dart'
     show tabBarView, platformAlwaysClampingPhysics, platformClampingPhysics;
 import 'package:PiliPlus/common/widgets/simple_app_bar.dart';
 import 'package:PiliPlus/common/widgets/svg/play_icon.dart';
+import 'package:PiliPlus/common/widgets/video_card/video_card_transition.dart';
 import 'package:PiliPlus/models/common/episode_panel_type.dart';
 import 'package:PiliPlus/models/common/pgc_episode_type.dart';
 import 'package:PiliPlus/models_new/pgc/pgc_info_model/result.dart';
@@ -1004,9 +1005,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       );
     }
     child = Material(child: child);
-    return videoDetailController.plPlayerController.darkVideoPage
+    final page = videoDetailController.plPlayerController.darkVideoPage
         ? Theme(data: theme, child: child)
         : child;
+    return isVideoPageTransitionActive(heroTag)
+        ? VideoPageHeroTarget(tag: heroTag, child: page)
+        : page;
   }
 
   bool _canPlay() {
@@ -1181,7 +1185,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             type: .emote,
             isCacheWidth: true,
             src: videoDetailController.cover.value,
-            placeHolder: () => Image.asset(Assets.loading),
+            placeHolder: () => VideoCardCoverPlaceholder(
+              tag: heroTag,
+              child: Image.asset(Assets.loading),
+            ),
           ),
         ),
         playIcon: const PlayIcon(),

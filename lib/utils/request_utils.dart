@@ -1,12 +1,10 @@
 import 'dart:convert' show jsonEncode;
-import 'dart:math';
 
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
+import 'package:PiliPlus/common/widgets/modal_bottom_sheet_layout.dart';
 import 'package:PiliPlus/common/widgets/selection_text.dart';
 import 'package:PiliPlus/grpc/bilibili/im/type.pbenum.dart';
-import 'package:PiliPlus/grpc/bilibili/main/community/reply/v1.pb.dart'
-    show ReplyInfo;
 import 'package:PiliPlus/grpc/im.dart';
 import 'package:PiliPlus/http/dynamics.dart';
 import 'package:PiliPlus/http/fav.dart';
@@ -27,8 +25,6 @@ import 'package:PiliPlus/pages/fav_detail/controller.dart'
 import 'package:PiliPlus/pages/group_panel/view.dart';
 import 'package:PiliPlus/pages/login/geetest/geetest_webview_dialog.dart';
 import 'package:PiliPlus/utils/accounts.dart';
-import 'package:PiliPlus/utils/extension/context_ext.dart';
-import 'package:PiliPlus/utils/extension/size_ext.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
@@ -39,10 +35,10 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LengthLimitingTextInputFormatter;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 abstract final class RequestUtils {
   static Future<void> syncHistoryStatus() async {
@@ -197,16 +193,14 @@ abstract final class RequestUtils {
                     context: context,
                     useSafeArea: true,
                     isScrollControlled: true,
-                    constraints: BoxConstraints(
-                      maxWidth: min(640, context.mediaQueryShortestSide),
-                    ),
+                    constraints: const BoxConstraints(),
                     builder: (BuildContext context) {
                       final maxChildSize =
                           PlatformUtils.isMobile &&
-                              !context.mediaQuerySize.isPortrait
+                              !MediaQuery.isPortraitOf(context)
                           ? 1.0
                           : 0.7;
-                      return DraggableScrollableSheet(
+                      final child = DraggableScrollableSheet(
                         minChildSize: 0,
                         maxChildSize: 1,
                         snap: true,
@@ -221,6 +215,7 @@ abstract final class RequestUtils {
                           );
                         },
                       );
+                      return ModalBottomSheetLayout.width(child: child);
                     },
                   );
                   if (result != null) {
@@ -254,27 +249,6 @@ abstract final class RequestUtils {
     }
   }
 
-  static ReplyInfo replyCast(Map res) {
-    Map? emote = res['content']['emote'];
-    emote?.forEach((key, value) {
-      value['size'] = value['meta']['size'];
-    });
-    return ReplyInfo.create()..mergeFromProto3Json(
-      res
-        ..['content'].remove('members')
-        ..['id'] = res['rpid']
-        ..['member']['name'] = res['member']['uname']
-        ..['member']['face'] = res['member']['avatar']
-        ..['member']['level'] = res['member']['level_info']['current_level']
-        ..['member']['vipStatus'] = res['member']['vip']['vipStatus']
-        ..['member']['vipType'] = res['member']['vip']['vipType']
-        ..['member']['officialVerifyType'] =
-            res['member']['official_verify']['type']
-        ..['content']['emotes'] = emote,
-      ignoreUnknownFields: true,
-    );
-  }
-
   // static Future<dynamic> getWwebid(mid) async {
   //   try {
   //     final response = await Request().get(
@@ -297,7 +271,7 @@ abstract final class RequestUtils {
   static Future<void> insertCreatedDyn(dynamic id) async {
     if (id != null) {
       try {
-        await Future.delayed(const Duration(milliseconds: 450));
+        await Future.pause(const Duration(milliseconds: 450));
         final res = await DynamicsHttp.dynamicDetail(id: id);
         if (res case final Success<DynamicItemModel> e) {
           final ctr = Get.find<DynamicsTabController>(tag: 'all');
@@ -323,49 +297,75 @@ abstract final class RequestUtils {
       try {
         if (id != null) {
           if (!isManual) {
-            await Future.delayed(const Duration(seconds: 5));
+            await Future.pause(const Duration(seconds: 5));
           }
           final res = await DynamicsHttp.dynamicDetail(
             id: id,
             clearCookie: true,
           );
           final isSuccess = res.isSuccess;
-          final theme = ThemeUtils.theme;
-          final actions = [
-            if (!isSuccess)
-              TextButton(
-                onPressed: () {
-                  Get.back();
-                  Utils.copyText('https://www.bilibili.com/opus/$id');
-                  Get.toNamed(
-                    '/webview',
-                    parameters: {
-                      'url':
-                          'https://www.bilibili.com/h5/comment/appeal?${ThemeUtils.themeUrl(theme.isDark)}',
-                    },
-                  );
-                },
-                child: const Text('申诉'),
-              ),
-            if (!isManual)
-              TextButton(
-                onPressed: Get.back,
-                child: Text(
-                  '关闭',
-                  style: TextStyle(color: theme.colorScheme.outline),
-                ),
-              ),
-          ];
           showDialog(
             context: Get.context!,
             barrierDismissible: isManual,
-            builder: (context) => AlertDialog(
-              title: const Text('动态检查结果'),
-              content: SelectionText(
-                '${isSuccess ? '无账号状态下找到了你的动态，动态正常！' : '你的动态被shadow ban（仅自己可见）！'}${dynText != null ? ' \n\n动态内容: $dynText' : ''}',
-              ),
-              actions: actions.isEmpty ? null : actions,
-            ),
+            builder: (context) {
+              final colorScheme = ColorScheme.of(context);
+              final color = isSuccess ? colorScheme.primary : colorScheme.error;
+              final actions = [
+                if (!isSuccess)
+                  TextButton(
+                    onPressed: () {
+                      Get.back();
+                      Utils.copyText('https://www.bilibili.com/opus/$id');
+                      Get.toNamed(
+                        '/webview',
+                        parameters: {
+                          'url':
+                              'https://www.bilibili.com/h5/comment/appeal?${ThemeUtils.themeUrl(colorScheme.isDark)}',
+                        },
+                      );
+                    },
+                    child: const Text('申诉'),
+                  ),
+                if (!isManual)
+                  TextButton(
+                    onPressed: Get.back,
+                    child: Text(
+                      '关闭',
+                      style: TextStyle(color: colorScheme.outline),
+                    ),
+                  ),
+              ];
+              return AlertDialog(
+                title: Text.rich(
+                  TextSpan(
+                    children: [
+                      WidgetSpan(
+                        alignment: .middle,
+                        child: isSuccess
+                            ? Icon(
+                                size: 22,
+                                color: color,
+                                Icons.check_circle_outline_rounded,
+                              )
+                            : Icon(
+                                size: 22,
+                                color: color,
+                                Icons.highlight_off_outlined,
+                              ),
+                      ),
+                      TextSpan(
+                        text: ' 动态检查结果',
+                        style: TextStyle(color: color),
+                      ),
+                    ],
+                  ),
+                ),
+                content: SelectionText(
+                  '${isSuccess ? '无账号状态下找到了你的动态，动态正常！' : '你的动态被shadow ban（仅自己可见）！'}${dynText != null ? ' \n\n动态内容: $dynText' : ''}',
+                ),
+                actions: actions.isEmpty ? null : actions,
+              );
+            },
           );
         }
       } catch (e) {
@@ -456,11 +456,14 @@ abstract final class RequestUtils {
                 TextButton(
                   onPressed: () {
                     if (checkedId != null) {
-                      final removeList = ctr.allChecked.toSet();
+                      final isFav = ctr is BaseFavController;
+                      final removeList = isFav
+                          ? ctr.allChecked.toList().reversed.toSet()
+                          : ctr.allChecked.toSet();
                       SmartDialog.showLoading();
                       FavHttp.copyOrMoveFav(
                         isCopy: isCopy,
-                        isFav: ctr is BaseFavController,
+                        isFav: isFav,
                         srcMediaId: mediaId,
                         tarMediaId: checkedId,
                         resources: removeList
@@ -480,6 +483,11 @@ abstract final class RequestUtils {
                             ctr.loadingState
                               ..value.data!.removeWhere(removeList.contains)
                               ..refresh();
+                            if (isFav) {
+                              (ctr as BaseFavController).updateCount?.call(
+                                removeList.length,
+                              );
+                            }
                           }
                           SmartDialog.dismiss();
                           SmartDialog.showToast('${isCopy ? '复制' : '移动'}成功');
@@ -559,7 +567,7 @@ abstract final class RequestUtils {
     }
 
     final json = await GeetestWebviewDialog.geetest(gt!, challenge!);
-    if (json is Map) {
+    if (json != null) {
       captchaData
         ..validate = json['geetest_validate']
         ..seccode = json['geetest_seccode']

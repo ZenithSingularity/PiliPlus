@@ -470,7 +470,9 @@ abstract final class MemberHttp {
     if (res.data['code'] == 0) {
       try {
         DynamicsDataModel data = DynamicsDataModel.fromJson(res.data['data']);
-        if (data.loadNext == true) {
+        if (data.loadNext == true &&
+            data.offset?.isNotEmpty == true &&
+            data.offset != offset) {
           return await memberDynamic(offset: data.offset, mid: mid);
         }
         return Success(data);
@@ -568,6 +570,7 @@ abstract final class MemberHttp {
     int? tagid,
     int? pn,
     int ps = 20,
+    String orderType = '', // ''=>最近关注，'attention'=>最常访问
   }) async {
     final res = await Request().get(
       Api.followUpGroup,
@@ -576,6 +579,7 @@ abstract final class MemberHttp {
         'tagid': tagid,
         'pn': pn,
         'ps': ps,
+        'order_type': orderType,
       },
     );
     if (res.data['code'] == 0) {

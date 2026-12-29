@@ -13,8 +13,8 @@ import 'package:PiliPlus/utils/color_utils.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ContributionRankPanel extends StatefulWidget {
   const ContributionRankPanel({
@@ -136,7 +136,7 @@ class _ContributionRankTypeState extends State<_ContributionRankType>
           controller: _controller.scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            ViewSliverSafeArea(
+            ViewSliverSafeArea.all(
               sliver: Obx(
                 () => _buildBody(showScore, _controller.loadingState.value),
               ),

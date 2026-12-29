@@ -2,6 +2,11 @@ param(
     [string]$platform = ""
 )
 
+$env:GIT_AUTHOR_NAME = "ci"
+$env:GIT_AUTHOR_EMAIL = "example@example.com"
+$env:GIT_COMMITTER_NAME = "ci"
+$env:GIT_COMMITTER_EMAIL = "example@example.com"
+
 # TODO: remove
 # https://github.com/flutter/flutter/issues/182281
 $NewOverScrollIndicator = "362b1de29974ffc1ed6faa826e1df870d7bec75f";
@@ -12,10 +17,6 @@ $BottomSheetAndroidPatch = "lib/scripts/bottom_sheet_android.patch"
 # https://github.com/bggRGjQaUbCoE/PiliPlus/issues/1906
 $BottomSheetIOSFlutterPatch = "lib/scripts/bottom_sheet_ios_flutter.patch"
 $BottomSheetIOSPiliPlusPatch = "lib/scripts/bottom_sheet_ios_piliplus.patch"
-
-# TODO: remove
-# https://github.com/flutter/flutter/issues/185052
-$TextSelectionMenuFix = "beb2ad17004a1b118ff2bd09f55cee23198f6652";
 
 # https://github.com/bggRGjQaUbCoE/PiliPlus/issues/1662
 # handle bottom scroll event
@@ -83,6 +84,16 @@ $TextPatch = "lib/scripts/text.patch"
 # expose
 $TextPainterPatch = "lib/scripts/text_painter.patch"
 
+$SliverPatch = "lib/scripts/sliver.patch"
+
+$MediaQueryPatch = "lib/scripts/media_query.patch"
+
+$HeroPatch = "lib/scripts/hero.patch"
+
+$SliverListPatch = "lib/scripts/sliver_list.patch"
+
+$SliverPersistentHeaderPatch = "lib/scripts/sliver_persistent_header.patch"
+
 # TODO: remove
 # https://github.com/flutter/flutter/issues/124078
 # https://github.com/flutter/flutter/pull/183261
@@ -98,20 +109,26 @@ $MouseCursorPatch = "lib/scripts/mouse_cursor.patch"
 
 $GeetestIOSPatch = "lib/scripts/geetest_ios.patch"
 
+$DoubleTapGesturePatch = "lib/scripts/double_tap_gesture.patch"
+
 if ($platform.ToLower() -eq "ios") {
     git apply $BottomSheetIOSPiliPlusPatch
     if ($LASTEXITCODE -eq 0) {
         Write-Host "$BottomSheetIOSPiliPlusPatch applied"
+    } else {
+        throw "$LASTEXITCODE"
     }
     git apply $GeetestIOSPatch
     if ($LASTEXITCODE -eq 0) {
         Write-Host "$GeetestIOSPatch applied"
+    } else {
+        throw "$LASTEXITCODE"
     }
 }
 
 Set-Location $env:FLUTTER_ROOT
 
-$picks   = @($TextSelectionMenuFix)
+$picks   = @()
 $reverts = @()
 $patches = @($ModalBarrierPatch, $TextSelectionPatch, $MouseCursorPatch,
             $ImageAnimPatch, $LayoutBuilderPatch, $NavigationDrawerPatch,
@@ -119,13 +136,16 @@ $patches = @($ModalBarrierPatch, $TextSelectionPatch, $MouseCursorPatch,
             $SelectableRegionPatch, $EditableTextPatch, $TextFieldPatch,
             $ScrollPositionPatch, $ScrollablePatch, $ScrollableGesturePatch,
             $DraggableScrollableSheetPatch, $ScaffoldPatch, $TextPatch,
-            $TextPainterPatch)
+            $TextPainterPatch, $SliverPatch,$DoubleTapGesturePatch,
+            $MediaQueryPatch, $HeroPatch, $SliverListPatch, $SliverPersistentHeaderPatch)
 
 switch ($platform.ToLower()) {
     "android" {
         $patches += $BottomSheetAndroidPatch
         $patches += $ScrollViewPatch
         $patches += $NavigatorPatch
+
+        git reset --hard HEAD
     }
     "ios" {
         $patches += $ScrollViewPatch
@@ -133,6 +153,7 @@ switch ($platform.ToLower()) {
         $patches += $NavigatorPatch
     }
     "linux" {
+        git reset --hard HEAD
     }
     "macos" {
     }
@@ -141,17 +162,14 @@ switch ($platform.ToLower()) {
     default {}
 }
 
-git config --global user.name "ci"
-git config --global user.email "example@example.com"
-
-git reset --hard HEAD
-
 foreach ($pick in $picks) {
     git stash
     git cherry-pick $pick --no-edit
     if ($LASTEXITCODE -eq 0) {
         git reset --soft HEAD~1
         Write-Host "$pick picked"
+    } else {
+        throw "$LASTEXITCODE"
     }
     git stash pop
 }
@@ -162,6 +180,8 @@ foreach ($revert in $reverts) {
     if ($LASTEXITCODE -eq 0) {
         git reset --soft HEAD~1
         Write-Host "$revert reverted"
+    } else {
+        throw "$LASTEXITCODE"
     }
     git stash pop
 }
@@ -170,5 +190,150 @@ foreach ($patch in $patches) {
     git apply "$env:GITHUB_WORKSPACE/$patch"
     if ($LASTEXITCODE -eq 0) {
         Write-Host "$patch applied"
+    } else {
+        throw "$LASTEXITCODE"
+    }
+}
+
+Set-Location $env:GITHUB_WORKSPACE
+
+$BottomSheetAndroidPatchMaterial = "lib/scripts/material/bottom_sheet_android.patch"
+
+$BottomSheetIOSFlutterMaterialPatchMaterial = "lib/scripts/material/bottom_sheet_ios_flutter_material.patch"
+
+$ModalBarrierPatchMaterial = "lib/scripts/material/modal_barrier_material.patch"
+
+$NavigationDrawerPatchMaterial = "lib/scripts/material/navigation_drawer.patch"
+
+$PopupMenuPatchMaterial = "lib/scripts/material/popup_menu.patch"
+
+$FABPatchMaterial = "lib/scripts/material/fab.patch"
+
+$TextFieldPatchMaterial = "lib/scripts/material/text_field.patch"
+
+$ScaffoldPatchMaterial = "lib/scripts/material/scaffold.patch"
+
+$TabsPatchMaterial = "lib/scripts/material/tabs.patch"
+
+$HeroControllerPatchMaterial = "lib/scripts/material/hero_controller.patch"
+
+$AppBarPatchMaterial = "lib/scripts/material/app_bar.patch"
+
+$FlexibleSpaceBarPatchMaterial = "lib/scripts/material/flexible_space_bar.patch"
+
+$patches_material = @($ModalBarrierPatchMaterial, $NavigationDrawerPatchMaterial, $PopupMenuPatchMaterial,
+                    $FABPatchMaterial, $TextFieldPatchMaterial, $ScaffoldPatchMaterial, $TabsPatchMaterial,
+                    $HeroControllerPatchMaterial, $AppBarPatchMaterial, $FlexibleSpaceBarPatchMaterial)
+
+$PubCacheDir = "~/.pub-cache"
+
+switch ($platform.ToLower()) {
+    "android" {
+        $patches_material += $BottomSheetAndroidPatchMaterial
+    }
+    "ios" {
+        $patches_material += $BottomSheetIOSFlutterMaterialPatchMaterial
+    }
+    "linux" {
+    }
+    "macos" {
+    }
+    "windows" {
+        $PubCacheDir = "$env:LOCALAPPDATA/Pub/Cache"
+    }
+    default {}
+}
+
+try {
+    $MaterialUiDir = Get-ChildItem "$PubCacheDir/hosted/pub.dev" -Directory |
+        Where-Object { $_.Name -like "material_ui-*" } |
+        Select-Object -Last 1
+
+    if ($MaterialUiDir) {
+        Remove-Item -Path $MaterialUiDir.FullName -Recurse -Force
+    }
+
+    $CupertinoUiDir = Get-ChildItem "$PubCacheDir/hosted/pub.dev" -Directory |
+        Where-Object { $_.Name -like "cupertino_ui-*" } |
+        Select-Object -Last 1
+
+    if ($CupertinoUiDir) {
+        Remove-Item -Path $CupertinoUiDir.FullName -Recurse -Force
+    }
+} catch {
+}
+
+flutter pub get
+
+$MaterialUiDir = Get-ChildItem "$PubCacheDir/hosted/pub.dev" -Directory |
+    Where-Object { $_.Name -like "material_ui-*" } |
+    Select-Object -Last 1
+
+if (-not $MaterialUiDir) {
+    throw "material_ui package not found in pub cache"
+}
+
+Write-Host "material_ui dir: $($MaterialUiDir.FullName)"
+
+Get-ChildItem -Path "$env:GITHUB_WORKSPACE/lib/scripts/material" -Filter *.patch | ForEach-Object {
+    (Get-Content $_.FullName -Raw) -replace "`r`n", "`n" | 
+        Set-Content -NoNewline $_.FullName
+}
+
+cd $MaterialUiDir.FullName
+
+foreach ($patch in $patches_material) {
+    git apply "$env:GITHUB_WORKSPACE/$patch"
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "$patch applied"
+    } else {
+        throw "$LASTEXITCODE"
+    }
+}
+
+$BottomSheetIOSFlutterPatchCupertino = "lib/scripts/cupertino/bottom_sheet_ios_flutter.patch"
+
+$NavBarPatchCupertino = "lib/scripts/cupertino/nav_bar.patch"
+
+$patches_cupertino = @($NavBarPatchCupertino)
+
+switch ($platform.ToLower()) {
+    "android" {
+    }
+    "ios" {
+        $patches_cupertino += $BottomSheetIOSFlutterPatchCupertino
+    }
+    "linux" {
+    }
+    "macos" {
+    }
+    "windows" {
+    }
+    default {}
+}
+
+$CupertinoUiDir = Get-ChildItem "$PubCacheDir/hosted/pub.dev" -Directory |
+    Where-Object { $_.Name -like "cupertino_ui-*" } |
+    Select-Object -Last 1
+
+if (-not $CupertinoUiDir) {
+    throw "cupertino_ui package not found in pub cache"
+}
+
+Write-Host "cupertino_ui dir: $($CupertinoUiDir.FullName)"
+
+Get-ChildItem -Path "$env:GITHUB_WORKSPACE/lib/scripts/cupertino" -Filter *.patch | ForEach-Object {
+    (Get-Content $_.FullName -Raw) -replace "`r`n", "`n" | 
+        Set-Content -NoNewline $_.FullName
+}
+
+cd $CupertinoUiDir.FullName
+
+foreach ($patch in $patches_cupertino) {
+    git apply "$env:GITHUB_WORKSPACE/$patch"
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "$patch applied"
+    } else {
+        throw "$LASTEXITCODE"
     }
 }

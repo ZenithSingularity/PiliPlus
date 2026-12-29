@@ -1,5 +1,5 @@
 // 内容
-import 'package:PiliPlus/common/widgets/custom_icon.dart';
+import 'package:PiliPlus/common/widgets/icon/custom_icons.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/image_grid/image_grid_view.dart';
 import 'package:PiliPlus/common/widgets/selection_text.dart';
@@ -10,8 +10,8 @@ import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/extension/selectable_region_ext.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:collection/collection.dart' show IterableExtension;
-import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 part 'package:PiliPlus/common/widgets/context_menu/dyn_menu_helper.dart';
 
@@ -26,6 +26,9 @@ Widget content(
   TextSpan? richNodes = richNode(
     context,
     theme: theme,
+    floor: floor,
+    isDetail: isDetail,
+    isSave: isSave,
     item: item,
   );
   final moduleDynamic = item.modules.moduleDynamic;

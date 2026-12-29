@@ -6,9 +6,9 @@ import 'package:PiliPlus/models_new/fav/fav_detail/media.dart';
 import 'package:PiliPlus/pages/fav_detail/controller.dart';
 import 'package:PiliPlus/pages/fav_detail/widget/fav_video_card.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 class FavSortPage extends StatefulWidget {
   const FavSortPage({super.key, required this.favDetailController});
@@ -26,6 +26,16 @@ class _FavSortPageState extends State<FavSortPage> with ReorderMixin {
     _favDetailController.loadingState.value.data!,
   );
   List<String> sort = <String>[];
+
+  late EdgeInsets padding;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    padding =
+        MediaQuery.viewPaddingOf(context).copyWith(top: 0) +
+        const .only(bottom: 100);
+  }
 
   void onLoadMore() {
     if (_favDetailController.isEnd) {
@@ -100,9 +110,7 @@ class _FavSortPageState extends State<FavSortPage> with ReorderMixin {
       onReorderItem: onReorderItem,
       proxyDecorator: proxyDecorator,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding:
-          MediaQuery.viewPaddingOf(context).copyWith(top: 0) +
-          const EdgeInsets.only(bottom: 100),
+      padding: padding,
       itemCount: sortList.length,
       itemBuilder: (context, index) {
         final item = sortList[index];

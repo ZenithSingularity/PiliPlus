@@ -1,11 +1,16 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#ifdef GDK_WINDOWING_WAYLAND
+#include <gdk/gdkwayland.h>
+#endif
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
 #endif
 
 #include "flutter/generated_plugin_registrant.h"
+
+void RegisterLinuxContextMenu(FlView* view);
 
 struct _MyApplication {
   GtkApplication parent_instance;
@@ -19,21 +24,44 @@ static void first_frame_cb(MyApplication *self, FlView *view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
-// Called when window is requested to be closed.
-static gboolean window_delete_event_cb(GtkWidget *widget, GdkEvent *event,
-                                       gpointer data) {
-  // Get the application and quit it.
-  GtkApplication *app = gtk_window_get_application(GTK_WINDOW(widget));
-  if (app != nullptr) {
-    g_application_quit(G_APPLICATION(app));
+#ifdef GDK_WINDOWING_WAYLAND
+// Workaround for flutter/flutter#197519 (fixed on Flutter master in #197829,
+// not yet in Flutter 3.50.x): on Wayland, hiding a GtkWindow destroys its
+// toplevel wl_surface and GTK maps children before creating the new toplevel
+// wl_surface on show, leaving FlViewRendererSubsurface without a parent
+// surface when reopened at the same size (e.g. restoring from system tray).
+// Queueing a resize on the view's leaf widgets once the toplevel is mapped
+// triggers size_allocate and reattaches the subsurface.
+static void queue_resize_leaves(GtkWidget *widget, gpointer) {
+  if (GTK_IS_CONTAINER(widget)) {
+    gtk_container_forall(GTK_CONTAINER(widget), queue_resize_leaves, nullptr);
+  } else {
+    gtk_widget_queue_resize(widget);
   }
-  // Return TRUE to prevent further processing of the delete event.
-  return TRUE;
 }
+
+static gboolean window_map_cb(GtkWidget *window, GdkEvent *event,
+                              FlView *view) {
+  if (GDK_IS_WAYLAND_DISPLAY(gtk_widget_get_display(window))) {
+    queue_resize_leaves(GTK_WIDGET(view), nullptr);
+  }
+  return FALSE;
+}
+#endif
 
 // Implements GApplication::activate.
 static void my_application_activate(GApplication *application) {
   MyApplication *self = MY_APPLICATION(application);
+
+  // A repeated launch is forwarded to this unique application instance.
+  GList *windows = gtk_application_get_windows(GTK_APPLICATION(application));
+  if (windows != nullptr) {
+    GtkWindow *window = GTK_WINDOW(windows->data);
+    gtk_widget_show(GTK_WIDGET(window));
+    gtk_window_present(window);
+    return;
+  }
+
   GtkWindow *window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
@@ -76,6 +104,8 @@ static void my_application_activate(GApplication *application) {
   gtk_window_set_default_size(window, 1280, 720);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
+  fl_dart_project_set_enable_impeller(project, FALSE);// Disable Impeller on Linux due to current stability issues.
+
   fl_dart_project_set_dart_entrypoint_arguments(
       project, self->dart_entrypoint_arguments);
 
@@ -86,7 +116,13 @@ static void my_application_activate(GApplication *application) {
   gdk_rgba_parse(&background_color, "#000000");
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
+
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
+
+#ifdef GDK_WINDOWING_WAYLAND
+  g_signal_connect_object(window, "map-event", G_CALLBACK(window_map_cb), view,
+                          static_cast<GConnectFlags>(0));
+#endif
 
   // Show the window when Flutter renders.
   // Requires the view to be realized so we can start rendering.
@@ -94,11 +130,8 @@ static void my_application_activate(GApplication *application) {
                            self);
   gtk_widget_realize(GTK_WIDGET(view));
 
-  // Connect the delete-event signal to handle window close.
-  g_signal_connect(window, "delete-event", G_CALLBACK(window_delete_event_cb),
-                   NULL);
-
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  RegisterLinuxContextMenu(view);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -121,7 +154,7 @@ static gboolean my_application_local_command_line(GApplication *application,
   g_application_activate(application);
   *exit_status = 0;
 
-  return TRUE;
+  return FALSE;
 }
 
 // Implements GApplication::startup.
@@ -168,5 +201,8 @@ MyApplication *my_application_new() {
   g_set_prgname(APPLICATION_ID);
 
   return MY_APPLICATION(g_object_new(
-      my_application_get_type(), "application-id", APPLICATION_ID, nullptr));
+      my_application_get_type(), "application-id", APPLICATION_ID, "flags",
+      static_cast<GApplicationFlags>(G_APPLICATION_HANDLES_COMMAND_LINE |
+                                     G_APPLICATION_HANDLES_OPEN),
+      nullptr));
 }

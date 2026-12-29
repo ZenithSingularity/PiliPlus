@@ -5,9 +5,9 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/fav/fav_folder/list.dart';
 import 'package:PiliPlus/pages/fav/video/controller.dart';
 import 'package:PiliPlus/pages/fav/video/widgets/item.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 class FavFolderSortPage extends StatefulWidget {
   const FavFolderSortPage({super.key, required this.favController});
@@ -25,6 +25,16 @@ class _FavFolderSortPageState extends State<FavFolderSortPage>
   late List<FavFolderInfo> sortList = List<FavFolderInfo>.from(
     _favController.loadingState.value.data!,
   );
+
+  late EdgeInsets padding;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    padding =
+        MediaQuery.viewPaddingOf(context).copyWith(top: 0) +
+        const .only(bottom: 100);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -73,9 +83,7 @@ class _FavFolderSortPageState extends State<FavFolderSortPage>
       proxyDecorator: proxyDecorator,
       physics: const AlwaysScrollableScrollPhysics(),
       itemCount: sortList.length,
-      padding:
-          MediaQuery.viewPaddingOf(context).copyWith(top: 0) +
-          const EdgeInsets.only(bottom: 100),
+      padding: padding,
       itemBuilder: (context, index) {
         final item = sortList[index];
         final key = item.id.toString();

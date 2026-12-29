@@ -1,6 +1,5 @@
 package com.example.piliplus
 
-import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
@@ -26,11 +25,6 @@ class MainActivity : AudioServiceActivity() {
         if (Build.VERSION.SDK_INT >= 35) {
             window.statusBarColor = android.graphics.Color.TRANSPARENT
         }
-    }
-
-    override fun onDestroy() {
-        stopService(Intent(this, com.ryanheise.audioservice.AudioService::class.java))
-        super.onDestroy()
     }
 
     override fun onUserLeaveHint() {

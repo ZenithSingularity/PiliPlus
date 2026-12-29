@@ -4,8 +4,8 @@ import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/pages/live_search/child/view.dart';
 import 'package:PiliPlus/pages/live_search/controller.dart';
 import 'package:PiliPlus/utils/utils.dart';
-import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 class LiveSearchPage extends StatefulWidget {
   const LiveSearchPage({super.key});
@@ -56,7 +56,7 @@ class _LiveSearchPageState extends State<LiveSearchPage> {
           },
         ),
       ),
-      body: ViewSafeArea(
+      body: ViewSafeArea.horizontal(
         child: Obx(() {
           return Opacity(
             opacity: _controller.hasData.value ? 1 : 0,

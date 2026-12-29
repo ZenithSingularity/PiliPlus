@@ -1,13 +1,14 @@
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/models/common/pgc_review_type.dart';
 import 'package:PiliPlus/pages/pgc_review/child/controller.dart';
 import 'package:PiliPlus/pages/pgc_review/child/view.dart';
 import 'package:PiliPlus/pages/pgc_review/post/view.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
-import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 class PgcReviewPage extends StatefulWidget {
   const PgcReviewPage({
@@ -105,13 +106,9 @@ class _PgcReviewPageState extends State<PgcReviewPage>
           ),
         ],
       ),
-      fab: Padding(
-        padding: .only(
-          right: kFloatingActionButtonMargin,
-          bottom:
-              MediaQuery.viewPaddingOf(context).bottom +
-              kFloatingActionButtonMargin,
-        ),
+      fab: ViewSafeArea.bottom(
+        minRight: kFloatingActionButtonMargin,
+        minBottom: kFloatingActionButtonMargin,
         child: FloatingActionButton(
           onPressed: () => showDialog(
             context: context,

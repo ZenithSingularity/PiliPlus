@@ -10,10 +10,10 @@ import 'package:PiliPlus/pages/common/multi_select/base.dart'
 import 'package:PiliPlus/pages/download/detail/widgets/item.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/grid.dart';
-import 'package:flutter/material.dart'
-    hide SliverGridDelegateWithMaxCrossAxisExtent;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart'
+    hide SliverGridDelegateWithMaxCrossAxisExtent;
 
 class DownloadingPage extends StatefulWidget {
   const DownloadingPage({super.key});
@@ -65,7 +65,7 @@ class _DownloadingPageState extends State<DownloadingPage>
           ),
           body: CustomScrollView(
             slivers: [
-              ViewSliverSafeArea(
+              ViewSliverSafeArea.all(
                 sliver: Obx(() {
                   if (_waitDownloadQueue.isNotEmpty) {
                     return SliverGrid.builder(

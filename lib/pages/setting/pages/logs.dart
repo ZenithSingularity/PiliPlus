@@ -4,8 +4,9 @@ import 'dart:convert' show jsonDecode;
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
-import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/selection_text.dart';
+import 'package:PiliPlus/common/widgets/view_safe_area.dart';
+import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/services/logger.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
@@ -16,8 +17,7 @@ import 'package:PiliPlus/utils/utils.dart';
 import 'package:catcher_2/catcher_2.dart';
 import 'package:catcher_2/utils/log_printer.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:material_ui/material_ui.dart';
 
 const _snackBarDisplayDuration = Duration(seconds: 1);
 
@@ -107,8 +107,7 @@ class _LogsPageState extends State<LogsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final padding = MediaQuery.viewPaddingOf(context);
-    return SimpleScaffold(
+    return Scaffold(
       appBar: AppBar(
         title: const Text('日志'),
         actions: [
@@ -132,7 +131,12 @@ class _LogsPageState extends State<LogsPage> {
                 onTap: () {
                   enableLog = !enableLog;
                   GStorage.setting.put(SettingBoxKey.enableLog, enableLog);
-                  SmartDialog.showToast('已${enableLog ? '开启' : '关闭'}，重启生效');
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('已${enableLog ? '开启' : '关闭'}，重启生效'),
+                      duration: _snackBarDisplayDuration,
+                    ),
+                  );
                 },
                 child: Text('${enableLog ? '关闭' : '开启'}日志'),
               ),
@@ -155,11 +159,9 @@ class _LogsPageState extends State<LogsPage> {
         ],
       ),
       body: logsContent.isNotEmpty || _deviceInfo != null
-          ? Padding(
-              padding: EdgeInsets.only(
-                left: padding.left + 12,
-                right: padding.right + 12,
-              ),
+          ? ViewSafeArea.horizontal(
+              minLeft: 12,
+              minRight: 12,
               child: CustomScrollView(
                 slivers: [
                   if (_deviceInfo != null)
@@ -169,15 +171,13 @@ class _LogsPageState extends State<LogsPage> {
                         child: _InfoCard(info: _deviceInfo!),
                       ),
                     ),
-                  SliverPadding(
-                    padding: EdgeInsets.only(bottom: padding.bottom + 100),
-                    sliver: SliverList.separated(
-                      itemCount: logsContent.length,
-                      itemBuilder: (context, index) =>
-                          _ReportCard(report: logsContent[index]),
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    ),
+                  SliverList.separated(
+                    itemCount: logsContent.length,
+                    itemBuilder: (context, index) =>
+                        _ReportCard(report: logsContent[index]),
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
                   ),
+                  const ViewSliverSafeArea.bottom(),
                 ],
               ),
             )
@@ -239,13 +239,13 @@ class _InfoCard extends StatelessWidget {
     final colorScheme = ColorScheme.of(context);
     return _card([
       Row(
-        spacing: 8,
         children: [
           Icon(
             Icons.info_outline,
             size: 22,
             color: colorScheme.primary,
           ),
+          const SizedBox(width: 8),
           const Expanded(
             child: Text(
               '相关信息',
@@ -253,6 +253,30 @@ class _InfoCard extends StatelessWidget {
               maxLines: 1,
               overflow: .ellipsis,
             ),
+          ),
+          iconButton(
+            size: 34,
+            iconSize: 22,
+            tooltip: '复制',
+            onPressed: () {
+              final report = Report(
+                '',
+                null,
+                DateTime(1970),
+                info.item.$1,
+                info.item.$2,
+                info.item.$3,
+                null,
+              ).formatInfo();
+              Utils.copyText('```\n$report```', needToast: false);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('已将相关信息复制至剪贴板'),
+                  duration: _snackBarDisplayDuration,
+                ),
+              );
+            },
+            icon: const Icon(Icons.copy_outlined, size: 16),
           ),
           iconButton(
             size: 34,

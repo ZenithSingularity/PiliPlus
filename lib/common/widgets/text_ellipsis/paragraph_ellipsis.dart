@@ -18,14 +18,13 @@ class RenderParagraphEllipsis extends RenderParagraph {
     required super.textDirection,
     super.softWrap,
     super.overflow,
-    // ignore: deprecated_member_use
-    super.textScaleFactor,
     super.textScaler,
     super.maxLines,
     super.locale,
     super.strutStyle,
     super.textWidthBasis,
     super.textHeightBehavior,
+    super.hyphens,
     super.children,
     super.selectionColor,
     super.registrar,
@@ -86,21 +85,24 @@ class RenderParagraphEllipsis extends RenderParagraph {
   }
 
   @override
+  void performLayout() {
+    super.performLayout();
+    if (textPainter.didExceedMaxLines &&
+        textPainter.layoutCache?.lineMetrics.last.width == 0.0) {
+      _initEllipsisPainterIfNeeded();
+    } else {
+      _disposeEllipsis();
+    }
+  }
+
+  @override
   void paint(PaintingContext context, Offset offset) {
     super.paint(context, offset);
-    if (maxLines != null) {
-      final lineMetrics = textPainter.layoutCache?.lineMetrics;
-      if (lineMetrics != null && lineMetrics.length == maxLines) {
-        if (lineMetrics.last.width == 0.0) {
-          _initEllipsisPainterIfNeeded();
-          _ellipsisPainter!.paint(
-            context.canvas,
-            offset + Offset(0, size.height - _ellipsisPainter!.height),
-          );
-        } else {
-          _disposeEllipsis();
-        }
-      }
+    if (_ellipsisPainter != null) {
+      _ellipsisPainter!.paint(
+        context.canvas,
+        offset + Offset(0, textPainter.height - _ellipsisPainter!.height),
+      );
     }
   }
 

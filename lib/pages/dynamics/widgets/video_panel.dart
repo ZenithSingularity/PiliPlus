@@ -6,7 +6,7 @@ import 'package:PiliPlus/common/widgets/svg/play_icon.dart';
 import 'package:PiliPlus/models/common/badge_type.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 Widget videoSeasonWidget(
   BuildContext context, {
@@ -49,10 +49,9 @@ Widget videoSeasonWidget(
           Stack(
             clipBehavior: Clip.none,
             children: [
-              LayoutBuilder(
-                builder: (context, constraints) => NetworkImgLayer(
-                  width: constraints.maxWidth,
-                  height: constraints.maxWidth / Style.aspectRatio,
+              AspectRatio(
+                aspectRatio: Style.aspectRatio,
+                child: NetworkImgLayer.adaptive(
                   src: cover,
                   quality: 40,
                 ),

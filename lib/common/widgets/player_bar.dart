@@ -15,78 +15,109 @@
  * along with PiliPlus.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+// ignore_for_file: library_private_types_in_public_api
+
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:PiliPlus/common/widgets/slotted_layout_helper.dart';
+import 'package:PiliPlus/plugin/pl_player/models/bottom_control_type.dart';
 import 'package:flutter/rendering.dart'
     show
-        ContainerRenderObjectMixin,
-        MultiChildLayoutParentData,
-        RenderBoxContainerDefaultsMixin,
         BoxHitTestResult,
-        TransformLayer;
+        TransformLayer,
+        BoxParentData,
+        ContainerRenderObjectMixin,
+        RenderBoxContainerDefaultsMixin,
+        MultiChildLayoutParentData;
+import 'package:flutter/widgets.dart';
 
-class PlayerBar extends MultiChildRenderObjectWidget {
+enum _PlayerBarType { left, right }
+
+class PlayerBar
+    extends SlottedMultiChildRenderObjectWidget<_PlayerBarType, RenderBox> {
   const PlayerBar({
     super.key,
-    super.children,
+    required this.left,
+    required this.right,
   });
 
+  final Widget left;
+  final Widget right;
+
   @override
-  RenderObject createRenderObject(BuildContext context) {
-    return RenderBottomBar();
+  _RenderPlayerBar createRenderObject(BuildContext context) {
+    return _RenderPlayerBar();
   }
+
+  @override
+  Widget? childForSlot(slot) => switch (slot) {
+    .left => left,
+    .right => right,
+  };
+
+  @override
+  Iterable<_PlayerBarType> get slots => _PlayerBarType.values;
 }
 
-class RenderBottomBar extends RenderBox
+class _RenderPlayerBar extends RenderBox
     with
-        ContainerRenderObjectMixin<RenderBox, MultiChildLayoutParentData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, MultiChildLayoutParentData> {
+        SlottedContainerRenderObjectMixin<_PlayerBarType, RenderBox>,
+        SlottedLayoutMixin<_PlayerBarType> {
+  RenderBox get left => childForSlot(.left)!;
+  RenderBox get right => childForSlot(.right)!;
+
   @override
-  void setupParentData(RenderBox child) {
-    if (child.parentData is! MultiChildLayoutParentData) {
-      child.parentData = MultiChildLayoutParentData();
-    }
-  }
+  Iterable<_PlayerBarType> get slots => _PlayerBarType.values;
 
   Matrix4? _transform;
 
   @override
   void performLayout() {
     _transform = null;
-
-    final c = constraints.copyWith(maxWidth: .infinity);
-    final RenderBox first = firstChild!..layout(c, parentUsesSize: true);
-    final RenderBox last = lastChild!..layout(c, parentUsesSize: true);
-
-    final firstSize = first.size;
-    final lastSize = last.size;
-
-    final firstParentData = first.parentData as MultiChildLayoutParentData;
-    final lastParentData = last.parentData as MultiChildLayoutParentData;
-
-    final firstWidth = firstSize.width;
-    final lastWidth = lastSize.width;
-    final totalWidth = firstWidth + lastWidth;
+    final constraints = this.constraints;
     final maxWidth = constraints.maxWidth;
-    final height = math.max(firstSize.height, lastSize.height);
+
+    final c = PlayerBarConstraints(
+      maxWidth: .infinity,
+      width: maxWidth,
+      height: constraints.maxHeight,
+    );
+    final left = this.left..layout(c, parentUsesSize: true);
+    final right = this.right..layout(c, parentUsesSize: true);
+
+    final leftSize = left.size;
+    final rightSize = right.size;
+
+    final leftParentData = left.parentData as BoxParentData;
+    final rightParentData = right.parentData as BoxParentData;
+
+    final leftWidth = leftSize.width;
+    final rightWidth = rightSize.width;
+    final totalWidth = leftWidth + rightWidth;
+    final height = math.max(leftSize.height, rightSize.height);
     size = constraints.constrainDimensions(maxWidth, height);
 
-    firstParentData.offset = Offset(0.0, (height - firstSize.height) / 2);
+    leftParentData.offset = Offset(0.0, (height - leftSize.height) / 2);
     if (totalWidth <= maxWidth) {
-      lastParentData.offset = Offset(
-        maxWidth - lastWidth,
-        (height - lastSize.height) / 2,
+      rightParentData.offset = Offset(
+        maxWidth - rightWidth,
+        (height - rightSize.height) / 2,
       );
     } else {
       final scale = maxWidth / totalWidth;
       _transform = Matrix4.identity()
         ..translateByDouble(0.0, height * (1 - scale) / 2, 0.0, 1.0)
         ..scaleByDouble(scale, scale, scale, 1.0);
-      lastParentData.offset = Offset(
-        (maxWidth - lastWidth * scale) / scale,
-        (height - lastSize.height) / 2,
+      rightParentData.offset = Offset(
+        leftWidth,
+        (height - rightSize.height) / 2,
       );
+    }
+  }
+
+  void defaultPaint(PaintingContext context, Offset offset) {
+    for (final child in children) {
+      context.paintChild(child, getOffset(child) + offset);
     }
   }
 
@@ -111,16 +142,15 @@ class RenderBottomBar extends RenderBox
     return result.addWithPaintTransform(
       transform: _transform,
       position: position,
-      hitTest: (BoxHitTestResult result, Offset position) {
-        return defaultHitTestChildren(result, position: position);
+      hitTest: (result, position) {
+        return super.hitTestChildren(result, position: position);
       },
     );
   }
 
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) {
-    final childParentData = child.parentData! as MultiChildLayoutParentData;
-    final Offset offset = childParentData.offset;
+    final Offset offset = getOffset(child);
     if (_transform != null) {
       transform
         ..translateByDouble(offset.dx * _transform!.storage[0], offset.dy, 0, 1)
@@ -128,5 +158,147 @@ class RenderBottomBar extends RenderBox
     } else {
       transform.translateByDouble(offset.dx, offset.dy, 0, 1);
     }
+  }
+}
+
+class PlayerBarConstraints extends BoxConstraints {
+  const PlayerBarConstraints({
+    super.minWidth,
+    super.maxWidth,
+    super.minHeight,
+    super.maxHeight,
+    required this.width,
+    required this.height,
+  });
+
+  final double width;
+  final double height;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) {
+      return true;
+    }
+    if (other.runtimeType != runtimeType) {
+      return false;
+    }
+    return other is PlayerBarConstraints &&
+        other.width == width &&
+        other.height == height &&
+        other.minWidth == minWidth &&
+        other.maxWidth == maxWidth &&
+        other.minHeight == minHeight &&
+        other.maxHeight == maxHeight;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(width, height, minWidth, maxWidth, minHeight, maxHeight);
+
+  @override
+  String toString() {
+    return 'PlayerBarConstraints(width=$width, height=$height), ${super.toString()}';
+  }
+}
+
+class PlayerBarRow extends MultiChildRenderObjectWidget {
+  const PlayerBarRow({
+    super.key,
+    super.children,
+    required this.isFullScreen,
+  });
+
+  final bool isFullScreen;
+
+  @override
+  _RenderPlayerBarRow createRenderObject(BuildContext context) {
+    return _RenderPlayerBarRow(isFullScreen: isFullScreen);
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderPlayerBarRow renderObject,
+  ) {
+    renderObject.isFullScreen = isFullScreen;
+  }
+}
+
+const kPlayerItemMediumSize = 35.0;
+const kPlayerItemSize = 42.0;
+
+class _RenderPlayerBarRow extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, MultiChildLayoutParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, MultiChildLayoutParentData> {
+  _RenderPlayerBarRow({
+    required this._isFullScreen,
+  });
+
+  bool _isFullScreen;
+  set isFullScreen(bool value) {
+    if (_isFullScreen == value) return;
+    _isFullScreen = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! MultiChildLayoutParentData) {
+      child.parentData = MultiChildLayoutParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final constraints = this.constraints as PlayerBarConstraints;
+
+    double height = 0.0;
+    var child = firstChild;
+    final double itemWidth = constraints.width > 400
+        ? kPlayerItemSize
+        : kPlayerItemMediumSize;
+    while (child != null) {
+      final parentData = child.parentData as MultiChildLayoutParentData;
+      var id = parentData.id as BottomControlType?;
+      bool hide = false;
+      if (id == .fit || id == .qa) {
+        id = null;
+        hide = !_isFullScreen && constraints.width < 500;
+      }
+      final childSize =
+          (child..layout(
+                hide
+                    ? const BoxConstraints.tightFor(width: 0, height: 0)
+                    : id != null
+                    ? BoxConstraints(maxWidth: itemWidth)
+                    : const BoxConstraints(),
+                parentUsesSize: true,
+              ))
+              .size;
+      if (childSize.height > height) height = childSize.height;
+      child = parentData.nextSibling;
+    }
+
+    child = firstChild;
+    var dx = 0.0;
+    while (child != null) {
+      final childSize = child.size;
+      final parentData = (child.parentData as MultiChildLayoutParentData)
+        ..offset = Offset(dx, (height - childSize.height) / 2);
+      dx += childSize.width;
+      child = parentData.nextSibling;
+    }
+    size = constraints.constrainDimensions(dx, height);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    defaultPaint(context, offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    return defaultHitTestChildren(result, position: position);
   }
 }

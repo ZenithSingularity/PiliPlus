@@ -1,20 +1,23 @@
 import 'package:PiliPlus/common/skeleton/video_reply.dart';
+import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/scaffold/mini_scaffold.dart';
+import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/image_type.dart';
 import 'package:PiliPlus/models_new/video/video_note_list/list.dart';
+import 'package:PiliPlus/pages/article/view.dart';
 import 'package:PiliPlus/pages/common/slide/common_slide_page.dart';
 import 'package:PiliPlus/pages/video/note/controller.dart';
 import 'package:PiliPlus/pages/webview/view.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/bili_utils.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 class NoteListPage extends CommonSlidePage {
   const NoteListPage({
@@ -55,7 +58,7 @@ class _NoteListPageState extends State<NoteListPage>
   }
 
   @override
-  Widget buildPage(ThemeData theme) {
+  Widget buildPage() {
     return Material(
       child: MiniScaffold(
         body: Column(
@@ -90,7 +93,7 @@ class _NoteListPageState extends State<NoteListPage>
                 ],
               ),
             ),
-            Expanded(child: enableSlide ? slideList(theme) : buildList(theme)),
+            Expanded(child: enableSlide ? slideList() : buildList()),
           ],
         ),
       ),
@@ -107,34 +110,30 @@ class _NoteListPageState extends State<NoteListPage>
   }
 
   @override
-  Widget buildList(ThemeData theme) {
+  Widget buildList() {
+    final child = refreshIndicator(
+      onRefresh: _controller.onRefresh,
+      child: CustomScrollView(
+        key: _key,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: const .only(bottom: 100),
+            sliver: Obx(
+              () => _buildBody(_controller.loadingState.value),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (kReleaseMode && !Accounts.main.isLogin) {
+      return child;
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: refreshIndicator(
-            onRefresh: _controller.onRefresh,
-            child: CustomScrollView(
-              key: _key,
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverPadding(
-                  padding: const .only(bottom: 100),
-                  sliver: Obx(
-                    () => _buildBody(theme, _controller.loadingState.value),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        Container(
-          padding: EdgeInsets.only(
-            left: 12,
-            right: 12,
-            top: 6,
-            bottom: MediaQuery.viewPaddingOf(context).bottom + 6,
-          ),
+        Expanded(child: child),
+        DecoratedBox(
           decoration: BoxDecoration(
             color: theme.hoverColor,
             border: Border(
@@ -144,31 +143,22 @@ class _NoteListPageState extends State<NoteListPage>
               ),
             ),
           ),
-          child: Builder(
-            builder: (context) => FilledButton.tonal(
-              style: FilledButton.styleFrom(
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                padding: EdgeInsets.zero,
-                shape: const RoundedRectangleBorder(
-                  borderRadius: BorderRadius.all(Radius.circular(6)),
-                ),
-              ),
-              onPressed: () {
-                if (!Accounts.main.isLogin) {
-                  SmartDialog.showToast('账号未登录');
-                  return;
-                }
-                MiniScaffold.of(context).showBottomSheet(
-                  constraints: const BoxConstraints(),
-                  (context) => WebviewPage(
-                    oid: widget.oid,
-                    title: widget.title,
-                    url:
-                        'https://www.bilibili.com/h5/note-app?oid=${widget.oid}&pagefrom=ugcvideo&is_stein_gate=${widget.isStein ? 1 : 0}',
+          child: ViewSafeArea.bottom(
+            minLeft: 12,
+            minRight: 12,
+            minTop: 6,
+            child: Builder(
+              builder: (context) => FilledButton.tonal(
+                style: FilledButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: EdgeInsets.zero,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(6)),
                   ),
-                );
-              },
-              child: const Text('开始记笔记'),
+                ),
+                onPressed: () => _onTakeNote(context),
+                child: const Text('开始记笔记'),
+              ),
             ),
           ),
         ),
@@ -177,15 +167,16 @@ class _NoteListPageState extends State<NoteListPage>
   }
 
   Widget _buildBody(
-    ThemeData theme,
     LoadingState<List<VideoNoteItemModel>?> loadingState,
   ) {
     switch (loadingState) {
       case Loading():
-        return SliverPrototypeExtentList.builder(
-          prototypeItem: const VideoReplySkeleton(),
-          itemBuilder: (_, _) => const VideoReplySkeleton(),
-          itemCount: 8,
+        return const SliverPrototypeExtentList(
+          prototypeItem: VideoReplySkeleton(),
+          delegate: SliverSingleChildDelegate(
+            count: 8,
+            child: VideoReplySkeleton(),
+          ),
         );
       case Success(:final response):
         if (response != null && response.isNotEmpty) {
@@ -198,7 +189,7 @@ class _NoteListPageState extends State<NoteListPage>
               if (index == response.length - 1) {
                 _controller.onLoadMore();
               }
-              return _itemWidget(theme, response[index]);
+              return _itemWidget(response[index]);
             },
             itemCount: response.length,
             separatorBuilder: (context, index) => divider,
@@ -213,16 +204,13 @@ class _NoteListPageState extends State<NoteListPage>
     }
   }
 
-  Widget _itemWidget(ThemeData theme, VideoNoteItemModel item) {
+  Widget _itemWidget(VideoNoteItemModel item) {
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
-        onTap: () => Get.toNamed(
-          '/articlePage',
-          parameters: {
-            'id': item.cvid!.toString(),
-            'type': 'read',
-          },
+        onTap: () => ArticlePage.toArticlePage(
+          id: item.cvid!.toString(),
+          type: .read,
         ),
         child: Padding(
           padding: const EdgeInsets.all(12),
@@ -304,6 +292,15 @@ class _NoteListPageState extends State<NoteListPage>
           ),
         ),
       ),
+    );
+  }
+
+  void _onTakeNote(BuildContext context) {
+    final url =
+        'https://www.bilibili.com/h5/note-app?oid=${widget.oid}&pagefrom=ugcvideo&is_stein_gate=${widget.isStein ? 1 : 0}';
+    MiniScaffold.of(context).showBottomSheet(
+      constraints: const BoxConstraints(),
+      (context) => WebviewPage(oid: widget.oid, title: widget.title, url: url),
     );
   }
 }

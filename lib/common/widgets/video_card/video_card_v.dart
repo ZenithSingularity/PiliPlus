@@ -48,6 +48,7 @@ class _VideoCardVState extends State<VideoCardV> {
   BaseRcmdVideoItemModel get videoItem => widget.videoItem;
   VoidCallback? get onRemove => widget.onRemove;
   String? _heroTag;
+  final _coverKey = GlobalKey();
   Color? _surfaceColor;
   bool _pushing = false;
 
@@ -99,7 +100,13 @@ class _VideoCardVState extends State<VideoCardV> {
     if (_pushing) return;
     _pushing = true;
     final useHero = !isVideoPageTransitionActive(tag);
-    if (useHero) prepareVideoCardTransition(tag, context);
+    if (useHero) {
+      prepareVideoCardTransition(
+        tag,
+        context,
+        coverContext: _coverKey.currentContext,
+      );
+    }
     try {
       await _pushDetail(item, heroTag: useHero ? tag : null);
     } catch (_) {
@@ -190,6 +197,7 @@ class _VideoCardVState extends State<VideoCardV> {
               clipBehavior: Clip.none,
               children: [
                 AspectRatio(
+                  key: _enableHero ? _coverKey : null,
                   aspectRatio: Style.aspectRatio,
                   child: NetworkImgLayer.adaptive(
                     src: videoItem.cover,

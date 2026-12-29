@@ -91,7 +91,36 @@ const bool _snapshotBelowPage = false;
 
 /// [fix] 不再直接持有 RenderBox（可能长期存活、阻止回收，甚至悬挂），
 /// 改用弱引用；若渲染对象已被回收（滚走/列表重建），消费点会退化为普通进入。
-typedef _PendingVideoTransition = ({Object tag, WeakReference<RenderBox> box});
+typedef _PendingVideoTransition = ({
+  Object tag,
+  WeakReference<RenderBox> box,
+  WeakReference<RenderBox>? coverBox,
+});
+
+Rect? _boxRect(RenderBox? box, {RenderBox? ancestor}) {
+  if (box == null || !box.attached || !box.hasSize || box.size.isEmpty) {
+    return null;
+  }
+  final rect = MatrixUtils.transformRect(
+    box.getTransformTo(ancestor),
+    Offset.zero & box.size,
+  );
+  return rect.isFinite && !rect.isEmpty ? rect : null;
+}
+
+/// Fade the live detail page onto the actual recommendation card, not a bitmap
+/// of the card. Keep the early part of the flight fully opaque.
+double _returnPageOpacity(double progress) =>
+    1 - const Interval(0.54, 0.96, curve: Curves.easeInOut).transform(progress);
+
+double _sharedCoverOpacity(double progress, bool returning) => returning
+    ? const Interval(0.18, 0.64, curve: Curves.easeInOut).transform(progress)
+    : 1 -
+          const Interval(
+            0.04,
+            0.43,
+            curve: Curves.easeInOut,
+          ).transform(progress);
 
 _PendingVideoTransition? _pendingVideoTransition;
 
@@ -175,13 +204,19 @@ bool isVideoPageTransitionActive(Object tag) =>
     _enteringVideoPages.containsKey(tag);
 
 /// 卡片子树里封面正在使用的 provider（占位图是 AssetImage，会被过滤掉）
-ImageProvider? _cardCoverProviderOf(BuildContext context) {
+ImageProvider? _cardCoverProviderOf(
+  BuildContext context, {
+  bool explicitCover = false,
+}) {
   ImageProvider? result;
   void visit(Element element) {
     if (result != null) return;
     if (element.widget case Image(:final image)) {
-      if ((image is ResizeImage ? image.imageProvider : image)
-          is CachedNetworkImageProvider) {
+      final original = image is ResizeImage ? image.imageProvider : image;
+      if (original is CachedNetworkImageProvider ||
+          (explicitCover &&
+              original is! AssetImage &&
+              original is! ExactAssetImage)) {
         result = image;
         return;
       }
@@ -194,13 +229,26 @@ ImageProvider? _cardCoverProviderOf(BuildContext context) {
 }
 
 /// 由卡片在 `onTap` 里调用，记录本次点击的卡片矩形
-void prepareVideoCardTransition(Object tag, BuildContext context) {
+void prepareVideoCardTransition(
+  Object tag,
+  BuildContext context, {
+  BuildContext? coverContext,
+}) {
   final box = context.findRenderObject();
   if (box is RenderBox && box.hasSize) {
     // [fix] 弱引用保存：避免全局静态变量长期持有 RenderBox、阻止其回收。
-    _pendingVideoTransition = (tag: tag, box: WeakReference(box));
+    final coverBox = coverContext?.findRenderObject();
+    _pendingVideoTransition = (
+      tag: tag,
+      box: WeakReference(box),
+      coverBox: coverBox is RenderBox ? WeakReference(coverBox) : null,
+    );
     // 顺带记下卡片封面的 provider，供播放页首帧占位复用（只留最近几次）
-    if (_cardCoverProviderOf(context) case final cover?) {
+    if (_cardCoverProviderOf(
+          coverContext ?? context,
+          explicitCover: coverContext != null,
+        )
+        case final cover?) {
       _cardCoverHandoffs[tag] = cover;
       if (_cardCoverHandoffs.length > 8) {
         _cardCoverHandoffs.remove(_cardCoverHandoffs.keys.first);
@@ -575,7 +623,11 @@ class _VideoCardHeroState extends State<VideoCardHero> {
       reverseCurve: Curves.linear,
       transitionOnUserGestures: true,
       flightShuttleBuilder: _buildFlightShuttle,
-      // 飞行期间原位显示卡片副本：进入时淡出、返回时淡入
+      // 保留真实卡片作为飞行下层，退场时实时渐显；不复制卡片子树。
+      placeholderBuilder: (_, size, child) => SizedBox.fromSize(
+        size: size,
+        child: IgnorePointer(child: child),
+      ),
       child: _CardSurface(
         radius: widget.cornerRadius,
         cardColor: widget.surfaceColor,
@@ -596,10 +648,12 @@ class VideoPageHeroTarget extends StatefulWidget {
     super.key,
     required this.tag,
     required this.child,
+    this.playerKey,
   });
 
   final Object tag;
   final Widget child;
+  final GlobalKey? playerKey;
 
   @override
   State<VideoPageHeroTarget> createState() => _VideoPageHeroTargetState();
@@ -615,6 +669,9 @@ class _VideoPageHeroTargetState extends State<VideoPageHeroTarget> {
 
   /// 来源卡片在屏幕上的矩形。
   Rect? _sourceRect;
+  WeakReference<RenderBox>? _sourceCoverBox;
+  Rect? _sourceCoverRect;
+  final _pageContentKey = GlobalKey();
 
   bool _entryCompleted = false;
 
@@ -634,7 +691,9 @@ class _VideoPageHeroTargetState extends State<VideoPageHeroTarget> {
       // 取 cid 等异步流程期间卡片可能已被移出树，此时退化为普通进入
       if (box != null && box.attached && box.hasSize) {
         _sourceBox = WeakReference(box);
-        _sourceRect = box.localToGlobal(Offset.zero) & box.size;
+        _sourceRect = _boxRect(box);
+        _sourceCoverBox = _pendingVideoTransition!.coverBox;
+        _sourceCoverRect = _boxRect(_sourceCoverBox?.target);
       }
       _pendingVideoTransition = null;
     }
@@ -677,13 +736,12 @@ class _VideoPageHeroTargetState extends State<VideoPageHeroTarget> {
   bool get _returning =>
       _entryCompleted &&
       (_routeAnimation?.status == AnimationStatus.reverse ||
+          _routeAnimation?.status == AnimationStatus.dismissed ||
           (_route?.popGestureInProgress ?? false));
 
   /// 返回方向的飞行终点
   Rect get _liveSourceRect {
-    final box = _sourceBox?.target;
-    if (box == null || !box.attached || !box.hasSize) return _sourceRect!;
-    return box.localToGlobal(Offset.zero) & box.size;
+    return _boxRect(_sourceBox?.target) ?? _sourceRect!;
   }
 
   /// 开/关整页快照；名额用完时退化为实时绘制（本次调用直接放弃）
@@ -708,6 +766,7 @@ class _VideoPageHeroTargetState extends State<VideoPageHeroTarget> {
     if (_snapshotSlotHeld) _releaseSnapshotSlot();
     _snapshotController.dispose();
     _sourceBox = null;
+    _sourceCoverBox = null;
     super.dispose();
   }
 
@@ -728,7 +787,7 @@ class _VideoPageHeroTargetState extends State<VideoPageHeroTarget> {
             : Offset.zero;
         final pageContent = SizedBox.fromSize(
           size: size,
-          child: RepaintBoundary(child: widget.child),
+          child: RepaintBoundary(key: _pageContentKey, child: widget.child),
         );
         // 进入时的视口尺寸：返回时用它判断窗口是否变过
         final sourceViewport = _sourceViewport ??= size;
@@ -772,7 +831,8 @@ class _VideoPageHeroTargetState extends State<VideoPageHeroTarget> {
             final cardRadius = fallback
                 ? 0.0
                 : _cardRadius * (returning ? contraction : 1 - expansion);
-            final scrimAlpha = _scrimOpacity * expansion;
+            final scrimAlpha =
+                _scrimOpacity * (returning ? 1 - contraction : expansion);
             final scrimVisible =
                 !fallback &&
                 animation.status != AnimationStatus.completed &&
@@ -800,6 +860,42 @@ class _VideoPageHeroTargetState extends State<VideoPageHeroTarget> {
                     visualRect.top,
                     0,
                   );
+            final progress = returning ? 1 - animation.value : animation.value;
+            final pageOpacity = !fallback && returning
+                ? _returnPageOpacity(progress)
+                : 1.0;
+            // 真正的共享封面：明确关联推荐卡片的封面区域和播放器区域。
+            // 从全尺寸页面坐标量播放器，避免将已缩放的页面再次缩放。
+            final coverOpacity = !fallback && animation.isAnimating
+                ? _sharedCoverOpacity(progress, returning)
+                : 0.0;
+            final coverProvider = _cardCoverHandoffs[widget.tag];
+            final coverVisible = coverOpacity > 0 && coverProvider != null;
+            final playerBox = coverVisible
+                ? widget.playerKey?.currentContext?.findRenderObject()
+                : null;
+            final contentBox = coverVisible
+                ? _pageContentKey.currentContext?.findRenderObject()
+                : null;
+            final playerRect =
+                playerBox is RenderBox &&
+                    contentBox is RenderBox &&
+                    contentBox.attached &&
+                    contentBox.hasSize
+                ? _boxRect(playerBox, ancestor: contentBox)
+                : null;
+            final coverRect = !coverVisible
+                ? null
+                : returning
+                ? _boxRect(_sourceCoverBox?.target)
+                : _sourceCoverRect;
+            final sharedRect = coverRect != null && playerRect != null
+                ? Rect.lerp(
+                    coverRect.shift(-origin),
+                    playerRect,
+                    returning ? 1 - contraction : expansion,
+                  )
+                : null;
             return Stack(
               fit: StackFit.expand,
               clipBehavior: Clip.none,
@@ -816,22 +912,63 @@ class _VideoPageHeroTargetState extends State<VideoPageHeroTarget> {
                 ),
                 Positioned.fill(
                   key: const ValueKey('video-transition-page-position'),
-                  child: ClipPath(
-                    key: const ValueKey('video-transition-page-container'),
-                    clipBehavior: Clip.antiAlias,
-                    clipper: _PageRectClipper(visualRect, cardRadius),
-                    // 快照按 1:1 栅格化，缩放只作用于纹理
-                    child: AbsorbPointer(
-                      absorbing:
-                          !fallback &&
-                          animation.status != AnimationStatus.completed,
-                      child: Transform(
-                        transform: pageTransform,
-                        child: _cappedSnapshot(
-                          context,
-                          _snapshotController,
-                          pageContentChild,
-                        ),
+                  child: Opacity(
+                    key: const ValueKey('video-transition-page-opacity'),
+                    opacity: pageOpacity,
+                    child: ClipPath(
+                      key: const ValueKey('video-transition-page-container'),
+                      clipBehavior: Clip.antiAlias,
+                      clipper: _PageRectClipper(visualRect, cardRadius),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          AbsorbPointer(
+                            absorbing:
+                                !fallback &&
+                                animation.status != AnimationStatus.completed,
+                            child: Transform(
+                              transform: pageTransform,
+                              child: _cappedSnapshot(
+                                context,
+                                _snapshotController,
+                                pageContentChild,
+                              ),
+                            ),
+                          ),
+                          if (sharedRect != null &&
+                              coverProvider != null &&
+                              coverOpacity > 0)
+                            Positioned.fromRect(
+                              key: const ValueKey(
+                                'video-transition-shared-cover',
+                              ),
+                              rect: sharedRect,
+                              child: IgnorePointer(
+                                child: Opacity(
+                                  opacity: coverOpacity,
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.vertical(
+                                      top: Radius.circular(cardRadius),
+                                    ),
+                                    child: Image(
+                                      image: coverProvider,
+                                      fit: BoxFit.cover,
+                                      gaplessPlayback: true,
+                                      filterQuality: FilterQuality.low,
+                                      colorBlendMode: NetworkImgLayer.reduce
+                                          ? BlendMode.modulate
+                                          : null,
+                                      color: NetworkImgLayer.reduce
+                                          ? NetworkImgLayer.reduceLuxColor
+                                          : null,
+                                      errorBuilder: (_, _, _) =>
+                                          const SizedBox.shrink(),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),
@@ -913,6 +1050,9 @@ Widget _buildFlightShuttle(
   final pageContext = returning ? fromHeroContext : toHeroContext;
   final cardHero = cardContext.widget;
   if (cardHero is! Hero || cardHero.child is! _CardSurface) {
+    return const SizedBox.shrink();
+  }
+  if (_cardCoverHandoffs.containsKey(cardHero.tag)) {
     return const SizedBox.shrink();
   }
   final cardSurface = cardHero.child as _CardSurface;

@@ -151,6 +151,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     return pgcIntroController.pgcItem.hasEpisodesOrSeasons;
   }
 
+  final _transitionPlayerKey = GlobalKey();
   final videoReplyPanelKey = GlobalKey(debugLabel: 'videoReplyPanelKey');
   final videoRelatedKey = GlobalKey(debugLabel: 'videoRelatedKey');
   final videoIntroKey = GlobalKey(debugLabel: 'videoIntroKey');
@@ -1009,7 +1010,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         ? Theme(data: theme, child: child)
         : child;
     return isVideoPageTransitionActive(heroTag)
-        ? VideoPageHeroTarget(tag: heroTag, child: page)
+        ? VideoPageHeroTarget(
+            tag: heroTag,
+            playerKey: _transitionPlayerKey,
+            child: page,
+          )
         : page;
   }
 
@@ -1243,6 +1248,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
 
     return Stack(
+      key: isVideoPageTransitionActive(heroTag) ? _transitionPlayerKey : null,
       fit: .passthrough,
       clipBehavior: .none,
       children: [
